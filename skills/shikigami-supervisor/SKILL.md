@@ -3,7 +3,7 @@ name: shikigami-supervisor
 description: "Use when running inside the Shikigami desktop app and asked to supervise, lead or coordinate other agents: executing a plan through a developer agent, delegating tasks to peers, starting or removing team agents, or reviewing work that peers report back. Applies whenever the shikigami MCP tools (list_peers, delegate, report_back, start_agent, remove_agent) are available and the user wants more than one agent working."
 license: MIT
 metadata:
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # Shikigami supervisor
@@ -47,17 +47,18 @@ You check every task yourself as well (section 4). A `reviewer` adds a second vi
 
 ### Models and effort
 
-Unless the user named models, use these. The Claude names are stable aliases. The Codex ids are examples at the time of writing; if `start_agent` rejects a model, leave `model` out to use the user's default.
+Unless the user named models, use these model names:
 
 | Role | Claude | Codex | `effort` |
 |---|---|---|---|
-| `developer` | `sonnet` | `gpt-5.6-luna` | `medium` |
-| `qa` | `sonnet` | `gpt-5.6-luna` | `high` |
-| `reviewer` | `opus` | `gpt-6-astra` | `medium` |
-| `scout` | `haiku` | `gpt-5.4-mini` | `low` |
+| `developer` | Sonnet | Luna | `medium` |
+| `qa` | Sonnet | Luna | `high` |
+| `reviewer` | Opus | Astra | `medium` |
+| `scout` | Haiku | mini | `low` |
 
+- **Name to id:** `model` takes an exact id, not a name. Look the id up in the "Models and efforts" table of the MCP reference. When that table and `start_agent`'s own list of valid ids disagree, follow the tool. If no id matches, leave `model` out to use the user's default.
 - **Hard tasks:** when a task is vague in the plan, or touches concurrency, security, migrations or data formats, give its developer the reviewer's model.
-- **Always set `effort` for Codex.** Some Codex models default to `low`.
+- **Always set `effort` for Codex.** Otherwise the agent gets the user's default effort, which may not suit the role.
 - **Vibe and opencode** have no effort control, and opencode picks its own model. Leave `model` and `effort` out for them.
 - **Use the same `provider` as you** unless the user asked for another engine.
 
@@ -84,12 +85,12 @@ Never pick an unrelated agent just because it is live, and never give work to an
 
 - **Where it runs:** a started agent runs in **your** folder or worktree, on your branch. Two agents writing the same files at once will corrupt each other's work.
 - **`label`:** the role plus the task number, such as `dev 3`, `review 3`, `qa 3` or `scout 3`, so the user can tell agents apart. Shikigami puts your label in front of it.
-- **`provider`:** `claude`, `codex` and `vibe` can report back. `opencode` can only receive messages, so never use it for a worker you need a report from.
+- **`provider`:** `claude`, `codex` and `vibe` can report back. `opencode` can report back only in versions 2.2.5–2.x, so prefer the other three for a worker you need a report from.
 - **`task` + `context`:** this becomes the agent's first prompt and runs at once, even with auto-submit off. Write it to the delegation standard (section 3), including the report-back instruction with your agentId.
 - **Timing:** the call returns once the agent is *created*, not when it is ready. Before you send it a later message, wait until it shows as `live` in `list_peers`.
 - **Permissions:** started agents do not inherit skip-permissions, so each new agent may stop at permission prompts.
-- **Limits:** agents you start cannot start agents of their own. A workspace holds at most 24 agents, so remove agents as soon as their task is closed.
-- **Cleanup:** `remove_agent` closes the terminal and keeps the worktree. You can remove only agents you started (their `spawnedBy` is your agentId). Never remove a developer whose task still has rework pending.
+- **Limits:** whether agents you start can start their own depends on **How deep teams can go** (default: they cannot). A workspace holds at most 48 agents, and the screen gets crowded long before that, so remove agents as soon as their task is closed.
+- **Cleanup:** `remove_agent` closes the terminal and keeps the worktree. You can remove only agents in your subtree, bottom-up: an agent that still has agents of its own is refused. Never remove a developer whose task still has rework pending.
 
 ## 3. Delegating
 
@@ -174,7 +175,7 @@ Decide everything else yourself and keep going.
 | Taking a same-label entry in `list_peers` for yourself | `list_peers` never lists you. Your id comes from `register`. |
 | Sending a second message while the first may still be unsubmitted | That replaces the first. Wait for the report. |
 | Sending a message to an agent you just started | `start_agent` returns before the agent is ready. Put the task in `start_agent` itself, and wait until it is `live` before any later message. |
-| Using `opencode` as a worker | It cannot report back. Use `claude`, `codex` or `vibe`. |
+| Using `opencode` as a worker | Only versions 2.2.5–2.x can report back. Use `claude`, `codex` or `vibe`. |
 | Two workers editing the same files | They share your worktree. Run writing agents one after the other. |
 | Reusing one developer for every task | Its context fills with earlier tasks. Start a fresh developer per task, unless lifecycle is off. |
 | Removing the developer before review | Rework needs the agent that wrote the code. Remove it only when the task is closed. |
