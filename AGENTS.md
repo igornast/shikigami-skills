@@ -18,6 +18,8 @@ Every skill sets `license: MIT` and `metadata.version`. Keep `SKILL.md` under 50
 
 Skills are read by agents, often non-native English models, so write them in plain, short English. Describe only what the Shikigami app actually does. Check behaviour against the app repository and its `docs/AGENT-DELEGATION.md` before changing a tool name, setting label, delivery state or limit.
 
+Skills name models (Opus, Luna) and never hard-code a model id. The one place for ids is the "Models and efforts" table in `skills/shikigami-supervisor/references/shikigami-mcp.md`. It mirrors `src/shared/provider-catalog.ts` in the app repository and names the app version it matches. When the app's catalog changes, update the table and that version, then bump the patch version.
+
 ## Versions
 
 The plugin version lives in three places and they must match: `.claude-plugin/plugin.json`, `gemini-extension.json` and the `metadata.version` of each changed skill. Claude Code pins users to the `plugin.json` version, so a change without a version bump never reaches them. Bump the patch for wording fixes and the minor for new skills or changed behaviour.
