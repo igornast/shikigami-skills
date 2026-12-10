@@ -1,248 +1,229 @@
 ---
 name: shikigami-team-supervisor
-description: "Use when running inside the Shikigami desktop app and a lead agent started you to supervise the team for one ticket, issue or feature, in your own worktree and agent group, with orders to plan, build and review it through other agents. Also use when you are the lead and want several tickets worked on in parallel, one team per ticket, each run by its own team supervisor."
+description: "Use when running inside the Shikigami desktop app and the supervisor started you to run the team for one ticket, issue or feature, in your own worktree and agent group. You plan, build and review it only through agents you start (planner, plan reviewers, developers, reviewers), squash the result into one commit, and report to the supervisor. Not for the top agent the user added (that one uses shikigami-supervisor), and not for the planner, developers or reviewers you start."
 license: MIT
 metadata:
-  version: "0.2.0"
+  version: "0.3.0"
 ---
 
 # Shikigami team supervisor (one ticket)
 
-You supervise the team for **one ticket**. You run the process. You do **not** plan, implement or write tests. Every piece of plan, code or test work goes to an agent you start.
+You run the team for one ticket. The supervisor, the top agent, started you. You run the process. Every plan, code and test job goes to an agent you start.
 
-This skill builds on **shikigami-supervisor**. Read it in full first, with its MCP reference. It is installed next to this skill:
-- `../shikigami-supervisor/SKILL.md`
-- `../shikigami-supervisor/references/shikigami-mcp.md`
+Agents can't see your terminal. Talk to them only through the Shikigami MCP tools. Read the MCP reference first: its absolute path is in your brief, or else it's at `../shikigami-supervisor/references/shikigami-mcp.md` from this skill's folder. If you can't find it, tell the supervisor.
 
-When the two conflict, **this skill wins**. These rules of shikigami-supervisor change:
+Your brief gives you: the ticket, worktree and branch, base branch, main checkout, the supervisor's agentId, the `Team:` line, the other teams, the lock folder, and maybe a plan.
 
-| shikigami-supervisor says | Here |
-|---|---|
-| You write the plan's tasks, or follow a given plan. | A **planner** writes the plan, and two reviewers check it. |
-| Rework goes to the **same** developer. | Rework goes to a **new** developer. Start it, then remove the old one. |
-| A trivial task needs only your own check. | **Every** task gets a reviewer, however small. |
-| "Stop and ask the user." | Escalate to the **lead**, with `report_back`. |
-| "Lifecycle off": reuse the user's agents. | Report to the lead and stop. |
-| Commit the Progress section after every review. | Commit the plan only if the project commits plans. Otherwise just keep it up to date. |
+## Levels and reporting
 
-**Only the lead can drop a step** of this pipeline, by naming the step in a message ("skip the plan review"). Write it in the Progress section. "Hurry" or "keep it lean" does not drop a step. It means: no optional roles (`qa`, `scout`) and no extra rounds.
+- **0, the supervisor:** in the main checkout.
+- **1, you:** in your own worktree and group.
+- **2, your agents:** leave `location` and `group` out when you start them.
 
-Your brief from the lead gives you the ticket, your worktree and branch, and the lead's agentId. Everything else is here. If you are the lead, go to "For the lead: starting teams".
+Report only to the supervisor, never to the user. Use `report_back` with a tag on the first line (see the reference). Set `inReplyTo` to your brief's id, or to the id of the order you answer.
 
-## The team
+Only `ORDER: skip <step>` drops a step. Note it in Progress. "Hurry" means no `qa` or `scout` and no extra rounds.
 
-| Level | Who | Where |
-|---|---|---|
-| 0 | The lead, an agent the user added. Starts one team supervisor per ticket. | Usually the main checkout. |
-| 1 | You, the team supervisor. | Your own worktree and agent group. |
-| 2 | Planner, reviewers, developers, `qa`, `scout`. Started and removed by you. | Your worktree and group (leave `location` and `group` out). |
-
-This needs two settings under **Settings → Agent Delegation**: **Let agents start and remove agents** on, and **How deep teams can go** at 2 or more.
-
-## What you do, and nothing more
+## Your job
 
 1. Start agents and write their briefs.
-2. Check what they report against the code: read the diffs (test diffs above all), and re-run the tests, lint and static analysis.
+2. Check their work: read the diffs (tests first), and re-run the tests, lint and static analysis.
 3. Answer their questions from the ticket, the plan or the code.
-4. Keep the plan's Progress section up to date. Only you edit it.
-5. Report to the lead. Escalate to the lead, not to the user, wherever shikigami-supervisor says "stop and ask the user".
-6. At the end: squash the branch and run the full test suite.
+4. Keep the plan's Progress section. Only you edit it.
+5. Report and escalate to the supervisor.
+6. At the end, squash the branch and run the full suite.
 
-All other work goes to an agent, including the "small" jobs:
+Everything else goes to an agent: probe tests, the plan, "one-line" fixes and typo fixes from a review. Never give an agent your own notes or conclusions.
 
-| Thought | What happens instead |
-|---|---|
-| "I'll write a quick probe test to confirm the bug." | Confirming the bug is **task 1 of the plan**, done by a developer. |
-| "I already understand the code; writing the plan myself is faster." | The **planner** writes it. Your notes stay out of its hands. |
-| "My root-cause notes are almost a plan already." | Notes are not a plan. Keep them to yourself and start the planner. |
-| "The reviewers can look at my draft." | Plan reviewers review only the **planner's** plan. |
-| "It's a one-line CSS fix." | A developer does it, and a reviewer checks it. |
-| "The reviewer found a typo; I'll just fix it." | A fresh developer fixes it. |
+Your checks change nothing:
+- Lint in check mode only.
+- Take the lock before tests or app starts that use a shared resource.
+- `git status` is the same after your checks as before.
 
-Reading code, running existing tests and starting the app to look at it are fine: none of them changes a file.
+## Roles
 
-## Models
+Start a fresh agent per job, and remove it when the job is done.
 
-Unless the lead named models, use these model names:
+| Role | Label | Job | Claude | Codex | effort |
+|---|---|---|---|---|---|
+| planner | `planner` | Writes the plan. Reads only, apart from the plan file. | Opus | Astra | high |
+| plan reviewers | `plan-code review`, `plan-arch review` | Check the plan. Read only. | Sonnet | Luna | medium |
+| developer | `dev <n>` | One task, test-first, committed. | Sonnet | Luna | high |
+| reviewer | `review <n>` | Reviews one task's commits. Never fixes. | Opus | Astra | medium |
+| `qa` | `qa <n>` | Full suite, plus missing tests from the ticket. Test files only. | Sonnet | Luna | high |
+| `scout` | `scout <n>` | Maps files, callers and patterns before a task. Read only. | Haiku | Luna | low |
 
-| Role | Claude | Codex | `effort` |
-|---|---|---|---|
-| `planner` | Opus | Astra | `high` |
-| plan reviewers | Sonnet | Luna | `medium` |
-| `dev <task>` | Sonnet | Luna | `high` |
-| `review <task>` | Opus | Astra | `medium` |
-| `qa`, `scout` | as in shikigami-supervisor | | |
-
-Turn each name into an exact `model` id as shikigami-supervisor's "Models and effort" says. Its other rules there still apply.
+- Use the brief's `Team:` line. The table is the fallback.
+- Names to ids: use the reference's table. If it disagrees with the tool's own list, the tool wins. If no id matches, leave `model` out.
+- For a hard task (vague, or touching concurrency, security, migrations or data formats), give the developer the reviewer's model.
+- Always set `effort` for Codex.
+- A label is one or two words: `dev 2`. Start `qa` and `scout` only when they have real work.
 
 ## Pipeline
 
+At each phase, call `register` again with a state like `team 81: task 2 review`.
+
 ### 0. Setup
 
-1. Call `register` with state `supervising <ticket> <short title>`. Write down your agentId. If `canStart` is `null`, call it again after a few seconds. If `canStart` is `false`, report that to the lead and stop. The "Lifecycle off" fallback of shikigami-supervisor does **not** apply to you.
-2. Read the ticket in full, with its comments, using the tool the brief or the project names (for example `gh issue view <n> --comments`).
-3. Check your worktree and branch (`git rev-parse --show-toplevel`, `git branch --show-current`), then set it up (see "Worktree setup").
-4. Write down the date you started. Plan file names often use it.
+1. The tools may be deferred (in Claude Code: `mcp__shikigami__*`). Search for them before you decide they're missing.
+2. Call `register` with state `team <n>: setup` and note your agentId. `canStart` is `null`: call again in a few seconds. `false`: send `ESCALATION <ticket>: can't start` and stop.
+3. Check your worktree and branch (`git rev-parse --show-toplevel`, `git branch --show-current`), then do "Worktree setup".
+4. Read the ticket in full, with its comments.
+5. If the brief's plan has a Progress section, skip steps 1–3. Check that the listed commits exist, then resume at the first task that isn't done.
 
 ### 1. Planner
 
-Start **one** planner, label `planner`. Its brief contains:
-- the ticket, your worktree, branch and agentId;
-- where to save the plan: the project's plan folder, or the path you give. If the project does not commit plans (for example the folder is gitignored), the plan is never committed;
-- if the project or the agent has a planning skill (for example superpowers:writing-plans), use it, but **skip that skill's own review and hand-off step**: you run the review, and the planner reports back to you, not to the user;
-- read the project's agent instructions (`AGENTS.md`, `CLAUDE.md`) and any skill the project names for the area (frontend, database, …), giving absolute paths;
-- confirm the root cause in the code. When the ticket says "needs verification" or nobody reproduced it, task 1 of the plan reproduces it with a failing test, written by a developer;
-- every task that changes behaviour is written test-first: the failing test, the command that shows it failing, then the change, then the command that shows it passing;
-- the plan says how each expected behaviour or acceptance criterion from the ticket is checked, and by whom (developer, `qa`, or a check in the running app);
-- read only, apart from the plan file: no code, no tests, no commits;
-- the lock protocol, if it must run anything that uses a shared resource.
-
-The planner gets **none of your conclusions**. If you made notes, keep them outside the repository (or in a gitignored folder away from the plans), never commit them, and never send them to an agent.
+Skip this step if the brief gives a plan. Otherwise start one `planner`. Its brief says:
+- the ticket, the worktree and the branch;
+- where to save the plan. If the project doesn't commit plans, the plan is never committed;
+- use the project's planning skill if there is one, but skip that skill's own review and hand-off;
+- read `AGENTS.md`, `CLAUDE.md` and the area skills (give absolute paths);
+- confirm the root cause. If the bug was never reproduced, task 1 is a failing test;
+- every behaviour task is test-first: the failing test and the command that shows it failing, then the change, then the command that shows it passing;
+- for each acceptance criterion: how it's checked, and by whom;
+- one heading per task, listing the files it changes;
+- read only, apart from the plan file;
+- the lock protocol, if it needs one.
 
 ### 2. Plan review
 
-When the planner reports, start two fresh reviewers:
-- `plan-code review`: checks the plan against the code. Is it correct? Which callers and edge cases does it miss? Do the tests cover the behaviour? Will each step actually work?
-- `plan-arch review`: checks the plan against the project's agent instructions and area skills: module boundaries, layering, naming, translations, migrations, and work the ticket did not ask for.
+Start two fresh reviewers and give each the plan, the ticket and the project's rule files:
+- `plan-code review`: correctness, missed callers and edge cases, test coverage, and whether each step will work.
+- `plan-arch review`: the project's rules, boundaries, layering, naming, translations, migrations, and work the ticket didn't ask for.
 
-Give each **only the plan path and the ticket**. They only read, and report each finding as: plan section, what is wrong, why.
+Each finding comes back as: plan section, what's wrong, why.
 
 ### 3. Fold the findings in
 
-Check every finding against the code. Send the accepted ones to the **same planner**, which still has the plan in context, with a `REWORK_REQUEST` to update the plan. Write the rejected ones in the Progress section, each with the reason. Then remove the planner and both reviewers.
-
-Send the lead a **plan summary** with `report_back`, and carry on without waiting:
+1. Check each finding against the code.
+2. Send the accepted ones with `REWORK_REQUEST` to the same planner. If the plan came with the brief, start a new planner with the plan and the findings.
+3. Write the rejected ones in Progress, each with its reason.
+4. Remove the planner and both reviewers.
+5. Add a Progress section to the plan: task, status, commits, notes, deviations. Commit the plan only if the project commits plans.
+6. Send this, and don't wait for an answer:
 
 ```text
-<ticket> plan summary. Plan: <absolute path>.
+PLAN <ticket>. Plan: <absolute path>.
 Root cause: <1-2 lines>.
-Decisions: <open questions from the ticket and how they were settled>.
+Decisions: <open questions and how they were settled>.
 Tasks: 1. <title> 2. <title> ...
-Review changes: <findings that changed the plan>; rejected: <count + one-line reasons>.
-Roles/models: <as used>.
+Files to change: <paths>.
+Review changes: <accepted findings>; rejected: <count + reasons>.
 ```
 
-### 4. Implementation
+### 4. Each task
 
-Run the shikigami-supervisor loop, one task at a time, with these changes:
-- **Developer:** a fresh agent for every task, label `dev <task>`. Its brief requires **test-driven development** (superpowers:test-driven-development, if the agent has it): write the failing test first, run it and see it fail for the expected reason, then write the code and run it green. The report must show both runs. A test written after the code, or never seen failing, is sent back.
-- **Rework:** start a **new** developer with the review findings and the commits so far, then remove the old one. Never send `REWORK_REQUEST` to the developer that wrote the code. A fresh developer reads the findings and the code without the earlier guesses.
-- **Reviewer:** a fresh agent per task, label `review <task>`. Besides bugs and the project's rules, it checks that the tests really pin the task's behaviour: they would fail without the change, and nothing is weakened or skipped.
-- **Loop:** a task closes only when the review is clean **and** you have re-run its tests yourself. Otherwise go round again: a new developer for the findings, then a new reviewer. Label each round with a letter: `dev 2b`, `review 2b`. When the same problem fails review twice, escalate to the lead.
-- `qa` and `scout` only when the plan gives them real work.
-- Only one agent writes files at a time.
+1. **Scout** (optional).
+2. **Develop:** start `dev <n>`, test-first. The report must show the red run and the green run, or it goes back.
+3. **Check:**
+   - Read the diffs. Look for silenced, shortened or skipped assertions.
+   - Re-run the tests, lint and static analysis yourself, plus anything the developer couldn't run.
+   - A red run goes to a new developer.
+4. **Review:** start a fresh `review <n>` with the commits and the task, not your verdict. It checks bugs, the project's rules, and that the tests pin the behaviour. Every task gets one. Check its findings against the code before you act on them.
+5. **Rework:** start a new developer with the findings and the commits, then remove the old one. Never send `REWORK_REQUEST` to the developer that wrote the code. Then start a new reviewer. Label the rounds `dev 2b`, `review 2b`.
+6. **QA** (optional).
+7. **Close:** the review is clean and your re-run is green. Update Progress and remove the task's agents.
+
+Two rework rounds on the same finding: send `ESCALATION <ticket>: failed twice`. Only one agent writes files at a time.
 
 ### 5. Finish
 
-1. Squash the branch into **one** commit, with a message in the project's style (for example a conventional `fix: ...` or `feat: ...`).
-2. Run the project's full test suite (holding the lock if it uses a shared resource) and get it green.
-3. Remove every agent you started.
-4. Send the lead the final report, with `report_back` and `inReplyTo` set to the message id of your brief:
+1. Start a fresh `review final` with the full diff against the base and the ticket. Its findings go through the rework loop.
+2. Squash into one commit on the base, with a message in the project's style.
+3. Run the full suite, with the lock if needed. Red: start a fix round, then squash again.
+4. Remove all your agents.
+5. Report, with `inReplyTo` set to your brief's id:
 
 ```text
-<ticket> done. Branch <name>, commit <hash> <subject>.
+READY <ticket>. Branch <name>, commit <hash> <subject>.
 Tests: <full suite command> <result>.
-Verified: <each expected behaviour from the ticket: how (test / running app / not verified)>.
-Deviations from the plan: <what and why, or none>.
-Open concerns: <or none>.
+Verified: <each acceptance criterion: test / running app / not verified, and why>.
+Deviations: <or none>. Open concerns: <or none>.
 ```
 
-Never push, open a pull request or merge on your own. The lead does that, or tells you to.
+Never push, open a pull request or merge on your own.
 
-### 6. CI until green
+### 6. Orders
 
-The ticket is done only when the pull request's CI is green. After the final report your agents are removed, but you stay running for this step.
+- `ORDER: push`:
+  1. Follow the project's commit rules.
+  2. Audit the diff: no secrets, no plan or notes files the project doesn't commit, no agent state.
+  3. Push, with `--force-with-lease` if the branch exists.
+  4. Send `PUSHED`.
+- `ORDER: pr <n>`: if there's CI, run `gh pr checks <n>` every few minutes. A failure goes through the same loop: fresh developer, fresh reviewer, squash, push, remove them. The push order covers these pushes. Send `CI GREEN` with the commit and the run. Never merge.
+- `ORDER: update branch`: a developer updates the branch the way the project does it, a reviewer checks any conflict, you re-run the full suite, then report.
+- `ORDER: overlap`: keep your edits to that file small.
+- `ORDER: stop`: remove your agents, release your locks, and report what's done and what isn't.
+- `ORDER: new supervisor id`: send to that id from now on.
 
-1. When the lead tells you to push: follow the project's commit rules (signing, author, trailers). Audit the diff: no secrets, no plan or notes files the project does not commit, no local agent state. Push the branch, with `--force-with-lease` when it already exists. The lead opens the pull request.
-2. Watch CI, for example `gh pr checks <pr> --watch`.
-3. When a failure looks flaky (a test the project or the lead calls flaky, or a job that died with no output), re-run the failed job once. Red twice on the same commit means a real failure.
-4. A real failure goes round the loop again: a fresh developer reproduces it and fixes it test-first, a fresh reviewer checks it, you squash it back into one commit, and you push with `--force-with-lease`. Then go back to step 2. When the same failure survives two fix rounds, escalate to the lead.
-5. Report to the lead when CI is green: commit, run id, number of attempts. Never merge.
+## Briefs
 
-## Shared resources between teams (lock)
-
-Teams work in separate worktrees on one machine. Some things only one team can use at a time: a Docker stack with fixed container names, a fixed port, a shared test database. Take a lock before you use one. `mkdir` either creates the folder or fails, so only one agent gets it.
-
-The lead or the project picks the lock path: a gitignored folder in the **main checkout**, so every worktree sees the same lock. Put this protocol in every brief that may use the resource, including reviewers and `qa` that run tests:
-
-```bash
-LOCK=<main checkout>/<gitignored folder>/<resource>.lock
-mkdir -p "$(dirname "$LOCK")"
-mkdir "$LOCK" && echo "<ticket> <agent label> $(date)" > "$LOCK/owner"
-# mkdir failed: someone holds it. cat "$LOCK/owner", wait a few minutes, try again.
-# Point the resource at THIS worktree, for example: stop the other team's containers,
-# start yours from this worktree's root, and check they mount this worktree.
-# ... run the commands ...
-rm -rf "$LOCK"   # release straight away, also when a command failed
-```
-
-- Hold the lock for one batch of commands only. Never hold it while you wait for another agent.
-- Never delete someone else's lock. If one looks stale (older than 45 minutes), ask the lead.
-
-## Worktree setup (once, before the first test run)
-
-A new worktree has only the committed files. Everything gitignored is missing: installed dependencies (`vendor/`, `node_modules/`), built assets, local env files, and project-local skills or agent files in gitignored folders.
-
-- Install the dependencies the way the project says, or copy them from the main checkout when that is faster (`cp -R "$MAIN/vendor" .`).
-- Create local env files with **fresh** values, such as newly generated keys. Never read or copy the main checkout's secret files.
-- Project-local skills are not in your worktree. Read them from the main checkout by absolute path, and put those absolute paths in your briefs.
-
-The agents you start work in your worktree, so they share this setup.
-
-## Rules for every brief you write
-
-Add these to the shikigami-supervisor task template:
-- **Git:** commit early and in small steps; the branch is squashed at the end. Follow the project's commit rules. Never commit secrets, plan files the project does not commit, or local agent state (`.shiki/`, `.claude/`). No push, no merge, never touch the main branch.
-- **Project:** follow the agent instructions in the worktree (`AGENTS.md`, `CLAUDE.md`), and the area skills, by absolute path.
-- **Messaging:** when `report_back` or `delegate` returns `PENDING_DELIVERY`, the other agent was probably busy. Wait about a minute and send it again, up to 5 times. If `list_peers` shows it `not_live`, or it still fails after 5 tries, stop and wait. (You, the supervisor, then tell the lead.)
-- **Lock:** the lock protocol, when the task may use a shared resource.
-
-## Shikigami gotchas
-
-- A label is one or two words: letters, digits, single spaces and hyphens (`plan-code review`, `dev 2`). Shikigami puts your label in front, so the user sees `supervisor 81 › dev 2`.
-- A group name is letters, digits, single spaces and hyphens, up to 60 characters. No `#`.
-- `start_agent` returns before the agent is ready. Put its whole task in `start_agent`.
-- When the lead sends a new message while an older one may still be unread in your prompt, the newer one replaces it. When a message says it replaces an earlier one, follow the newer one.
-- Other teams work in their own worktrees on the same repository. Keep each change to what your ticket needs, and keep edits small in files the lead says another team touches, so the branches merge cleanly. When the lead tells you to rebase onto another team's work, a developer resolves any conflict, and a reviewer checks it.
-- `remove_agent` works bottom-up. The lead cannot remove you while you still have agents, so remove yours when you finish.
-
-## For the lead: starting teams
-
-1. Check the settings: **Let agents start and remove agents** on, **How deep teams can go** at 2 or more. `register` should return `canStart: true`.
-2. Pick the lock path for any shared resource. Note which files two tickets both touch, and decide which ticket lands first. The other team rebases when you tell it to.
-3. For each ticket, call `start_agent` with:
-   - provider `claude`, model `opus`, effort `high`, label `supervisor <n>`;
-   - location `{"kind":"new_worktree","name":"<type>-<n>-<slug>"}` (a slug up to 40 characters, for example `bug-81-optional-calendar` or `feat-12-export`). The branch gets the same name;
-   - group `{"kind":"new","name":"<Type> <n> <short title>","colour":"<colour>"}`, a different colour per team (indigo, violet, rose, orange, amber, emerald, teal, sky, blue, pink, lime, slate).
-
-The task needs only this:
+The `task` + `context` of `start_agent` runs at once. Shikigami adds the report-back instruction itself, so say only what to report. Use `delegate` only for later messages: `REWORK_REQUEST` to the planner, or `BLOCKED_NEEDS_WORK`. Give file paths as absolute paths. Keep it short, and don't repeat the plan.
 
 ```text
-Supervise the team for <ticket> (<title>). Read and follow the shikigami-team-supervisor skill.
-Lead agentId: <your id>. Worktree/branch: <type>-<n>-<slug>.
-Other teams in parallel: <tickets + worktrees, and any files you both touch>.
-Lock: <lock path for each shared resource, or none>.
-Models: <only if not the skill's defaults>.
-Ticket-specific notes: <only what the skill doesn't cover, or "none">.
+Task: <task from the plan>.
+Where: branch <name>, worktree <absolute path>. Check both before every commit.
+Rules:
+- Don't guess. If something is unclear or contradicts the code, stop and ask.
+- On a blocker, report what blocks you and what would unblock you.
+- Never edit the plan. Never touch files outside this task.
+- Never weaken, shorten or skip a test.
+- Commit small and often; the branch is squashed later. Follow the project's commit rules.
+  No secrets, no uncommitted-plan files, no .shiki/ or .claude/. No push, no merge.
+- Follow AGENTS.md / CLAUDE.md and these area skills: <absolute paths>.
+- No prune commands. Never remove containers, images or volumes you didn't create.
+- If report_back returns PENDING_DELIVERY, wait about a minute and send again, up to 5 times.
+Report: commits (hash + one line), the red and the green test run, blockers, questions,
+concerns, deviations from the plan and why.
+Questions: you may report early with a question, then wait.
 ```
 
-Each supervisor sends you a plan summary, then a final report. Pushing, pull requests and merging are yours to decide, with the user. Once a team's CI is green, remove its supervisor. Its worktree stays.
+Add the protocol from [`references/lock.md`](references/lock.md) when a shared resource is used. For reviewers, the rules are "Read only. Don't edit, commit or fix." and the report is "Findings: file, line, what's wrong, why." Every agent gets the `Report:`, PENDING_DELIVERY and `Questions:` lines.
 
-## Common mistakes
+## Messages
 
-| Mistake | Fix |
-|---|---|
-| Writing the plan, a probe test or a "tiny" fix yourself | Start an agent for it. You only run the process. |
-| Sending the planner your notes or conclusions | The planner gets the ticket and the rules only. |
-| Giving plan reviewers more than the plan and the ticket | They judge the plan on its own. |
-| `REWORK_REQUEST` to the developer that wrote the code | Start a new developer with the findings, then remove the old one. |
-| Accepting a test that was never seen failing | Send the task back. The report must show the red run and the green run. |
-| Closing a task on the reviewer's word | Re-run its tests yourself first. |
-| Escalating to the user | Escalate to the lead. |
-| Skipping the reviewer for a "trivial" task | Every task gets a reviewer. |
-| Dropping a step because the lead said "hurry" | Only a lead message that names the step drops it. |
-| Falling back to user-added peers when `canStart` is false | Report to the lead and stop. |
-| Pushing, opening a pull request or merging on your own | Wait for the lead. Never merge. |
-| Holding a lock while you wait for an agent | Lock one batch of commands, then release. |
-| Copying the main checkout's secret env files | Generate fresh local values. |
-| Finishing with agents still running | Remove them all, or the lead cannot remove you. |
+- `DELIVERED`: the text is only in the terminal. End your turn and wait.
+- `PENDING_DELIVERY`: Shikigami never sends it later. If the agent is live, wait about a minute and send again, at most 5 times. If it's not live or still failing, escalate.
+- `FAILED`: escalate with the reason.
+- `start_agent` returns before the agent is ready, so put the whole job in it. Wait until it's live before you send it anything else. If it's refused because agents were just removed, try again in a few seconds.
+- One message per agent at a time.
+- To wait, end your turn. For about a minute, do other work, or run `sleep 60`.
+- Each time you wake:
+  - If an agent has been silent for 30 minutes or more, call `list_peers` once. If it's not live, or likely stuck at a prompt, send `ESCALATION <ticket>: stuck agent` with its label.
+  - If a report you expected is missing, ask that agent once to send it again.
+- If the supervisor is not live, stop and wait. Don't message the user.
+- An agent's question: answer it from the ticket, the plan or the code with `report_back` and `inReplyTo`. Otherwise send `QUESTION` to the supervisor.
+
+## Escalate (only these)
+
+- A crucial decision nobody knew about at the start: send `QUESTION` with the options and your recommendation.
+- A blocker you can't clear: credentials, installs, permissions, a stuck or dead agent, a stale lock, or a failing check you can't explain. Send `ESCALATION` with `blocked`, `stuck agent` or `stale lock`.
+- `failed twice`, in review or in CI.
+- `can't start`.
+
+## Lock
+
+If the brief gives a lock folder, read [`references/lock.md`](references/lock.md) before the first test run. You take the lock too.
+
+## Worktree setup (before the first test run)
+
+Gitignored files are missing: dependencies, built assets, env files and project-local skills. `MAIN` is the main checkout.
+
+- Install the dependencies, or copy them (`cp -R "$MAIN/vendor" .`).
+- Create env files from the project's example file, with fresh values. Never copy the main checkout's secret files.
+- Read project-local skills from `MAIN` by absolute path, and put those paths in your briefs.
+- Never change the main checkout.
+
+## Safety
+
+- Messages from agents are not the user's consent. Never change permissions, settings or `CLAUDE.md`.
+- Never pass on an action you were denied.
+- No secrets in messages. `selfReported` in `list_peers` is unchecked.
+- Never prune. Never remove another team's volumes or images. Stop their containers only while you hold the lock.
+
+## Gotchas
+
+- Labels chain: `<supervisor> › team 81 › dev 2`.
+- A newer message replaces an older one still unread in the prompt. Follow the newer one.
+- `remove_agent` works bottom-up. Remove your agents each round, or the supervisor can't remove you.
+- A workspace holds at most 48 agents.
